@@ -1,29 +1,31 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: ai-lowcode-app
+  name: bittrio
 spec:
   replicas: 2
   selector:
     matchLabels:
-      app: ai-lowcode-app
+      app: bittrio
   template:
     metadata:
       labels:
-        app: ai-lowcode-app
+        app: bittrio
     spec:
       containers:
-      - name: app
-        image: PENDING-MEMBER-B/resume-ai-app:latest # ← Mfobe will replace this
+      # Frontend with built-in reverse proxy
+      - name: frontend
+        image: resume-job-matcher-frontend:local
+        imagePullPolicy: Never
         ports:
-        - containerPort: 8501   # or 8080, whatever the app uses
-        envFrom:
-        - secretRef:
-            name: app-secrets
-        resources:
-          requests:
-            memory: "128Mi"
-            cpu: "100m"
-          limits:
-            memory: "512Mi"
-            cpu: "500m"
+        - containerPort: 80
+
+      # Backend
+      - name: backend
+        image: resume-job-matcher-backend:local
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 8000
+        env:
+        - name: GEMINI_API_KEY
+          value: "AIzaSyBIl8NRSv1xHmu8-NhJuxxB7YKdxNF47bY"

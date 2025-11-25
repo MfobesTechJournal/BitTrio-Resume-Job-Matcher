@@ -1,18 +1,18 @@
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
-  name: ai-lowcode-ingress
+  name: bittrio-ingress
   annotations:
     nginx.ingress.kubernetes.io/rewrite-target: /
 spec:
   rules:
-  - host: YOURNAME-capstone.local
+  - host: bittrio.local
     http:
       paths:
       - path: /
         pathType: Prefix
         backend:
           service:
-            name: ai-lowcode-service
+            name: bittrio-service
             port:
               number: 80
