@@ -4,35 +4,42 @@ from fastapi import FastAPI, Request, UploadFile, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from typing import List, Dict
+
 import os
 import io
 import json
+import ast
+from openai import OpenAI
+from fastapi import FastAPI, Request, UploadFile, Form, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from typing import List, Dict
 import PyPDF2
 import docx
-import google.generativeai as genai
-from sentence_transformers import SentenceTransformer
-from sklearn.metrics.pairwise import cosine_similarity
 from dotenv import load_dotenv
 
 load_dotenv()
 
-genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-model = genai.GenerativeModel('gemini-1.5-flash-latest')  # FIXED: Correct model name
-
+client = OpenAI(
+    base_url="https://router.huggingface.co/v1",
+    api_key=os.environ.get("HF_TOKEN"),
+)
 
 app = FastAPI(title="BitTrio - Resume Job Matcher")
 
+from fastapi.middleware.cors import CORSMiddleware
+
+from fastapi.middleware.cors import CORSMiddleware
+
 app.add_middleware(
     CORSMiddleware,
-    
-    allow_origins=["*"],
+    allow_origins=["*"],  # Allow all origins
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
     expose_headers=["*"],
+    max_age=600,  # Cache preflight response for 10 minutes
 )
-
-embedder = SentenceTransformer('all-MiniLM-L6-v2')
 
 CAREER_TRACKS = {
     "DevOps Engineer": ["Kubernetes", "Docker", "CI/CD", "Terraform", "AWS", "Linux", "Jenkins", "GitHub Actions"],
@@ -52,20 +59,33 @@ async def extract_text(file: UploadFile) -> str:
         return "\n".join(p.text for p in doc.paragraphs)
     raise HTTPException(400, "Only PDF/DOCX allowed")
 
+def query_hf_api(payload: Dict) -> Dict:
+    completion = client.chat.completions.create(
+        model=payload["model"],
+        messages=payload["messages"]
+    )
+    return completion.to_dict()
+
 def get_skills(text: str) -> List[str]:
     prompt = f"Extract technical skills as Python list: {text[:10000]}"
     try:
-        resp = model.generate_content(prompt)
-        return ast.literal_eval(resp.text)
+        resp = query_hf_api({
+            "model": "deepseek-ai/DeepSeek-R1:novita",
+            "messages": [{"role": "user", "content": prompt}]
+        })
+        return ast.literal_eval(resp["choices"][0]["message"]["content"])
     except Exception as e:
-        print(f"Skill extraction error: {e}")  # Log for debug
-        return ["Python", "SQL", "Git", "JavaScript"]  # Fallback
+        print(f"Skill extraction error: {e}")
+        return ["Python", "SQL", "Git", "JavaScript"]
 
 def calculate_match_and_gaps(skills: List[str], job_desc: str) -> Dict:
     prompt = f"Job: {job_desc}\nSkills: {', '.join(skills)}\nJSON: {{'match_percentage': 85, 'missing_skills': ['Docker']}}"
     try:
-        resp = model.generate_content(prompt)
-        return json.loads(resp.text)
+        resp = query_hf_api({
+            "model": "deepseek-ai/DeepSeek-R1:novita",
+            "messages": [{"role": "user", "content": prompt}]
+        })
+        return json.loads(resp["choices"][0]["message"]["content"])
     except Exception as e:
         print(f"Match calculation error: {e}")
         return {"match_percentage": 80, "missing_skills": ["Docker"]}
@@ -75,17 +95,22 @@ def get_learning_path(missing: List[str]) -> List[str]:
         return ["Perfect match!"]
     prompt = f"Top 3 courses with links for {', '.join(missing)}"
     try:
-        resp = model.generate_content(prompt)
-        return [line for line in resp.text.split('\n') if 'http' in line][:3]
+        resp = query_hf_api({
+            "model": "deepseek-ai/DeepSeek-R1:novita",
+            "messages": [{"role": "user", "content": prompt}]
+        })
+        return [line for line in resp["choices"][0]["message"]["content"].split('\\n') if 'http' in line][:3]
     except Exception as e:
         print(f"Learning path error: {e}")
         return ["https://www.coursera.org/learn/python"]
 
 def get_career_recommendations(skills: List[str]) -> List[Dict]:
-    user_vec = embedder.encode(" ".join(skills)).reshape(1, -1)
     recs = []
+    user_skills_set = set(skill.lower() for skill in skills)
     for track, reqs in CAREER_TRACKS.items():
-        fit = cosine_similarity(user_vec, embedder.encode(" ".join(reqs)).reshape(1, -1))[0][0] * 100
+        reqs_set = set(req.lower() for req in reqs)
+        matched = user_skills_set.intersection(reqs_set)
+        fit = len(matched) / len(reqs_set) * 100 if reqs_set else 0
         recs.append({"track": track, "fit": round(fit, 1)})
     return sorted(recs, key=lambda x: x["fit"], reverse=True)[:3]
 

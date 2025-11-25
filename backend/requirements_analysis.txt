@@ -1,0 +1,51 @@
+Backend Requirements.txt Analysis - Potentially heavy or redundant dependencies:
+
+1. fastapi==0.108.0
+   - Core web framework, needed.
+
+2. uvicorn[standard]==0.23.1
+   - ASGI server with performance extras, needed for production.
+
+3. python-dotenv==1.0.0
+   - Loads environment variables, small and useful.
+
+4. PyPDF2==3.0.1
+   - PDF parsing, fairly lightweight.
+
+5. python-docx==0.8.11
+   - DOCX parsing, lightweight.
+
+6. google-generativeai==0.8.5
+   - Google AI API client. Check if it installs large ML packages as dependencies (tensorflow, torch). Could be heavy.
+
+7. sentence-transformers==2.7.0
+   - Known to depend on transformers, torch, numpy, which can be large. Major contributor to large install times.
+
+8. scikit-learn==1.3.2
+   - Popular ML lib with compiled dependencies; can be large.
+
+9. fastapi-limiter==0.1.6
+   - Rate limiting, usually lightweight.
+
+10. redis==5.0.1
+    - Redis client, can install some native extensions, but usually moderate.
+
+11. pydantic==2.7.4
+    - Data validation, core dependency.
+
+12. python-multipart
+    - For multipart HTTP parsing, lightweight.
+
+Summary and recommendations:
+- The largest dependencies likely causing long installations are:
+  * sentence-transformers
+  * scikit-learn
+  * google-generativeai (check dependency graph)
+- You can consider:
+  - Removing or replacing sentence-transformers if not mandatory or using lightweight alternatives.
+  - Confirm if scikit-learn features used can be replaced with simpler libs.
+  - Check if google-generativeai can be limited to minimal usage or replaced.
+- To diagnose further, check if models or large files get downloaded during runtime.
+- Use dependency freezing tools (`pipdeptree`, `pip check`) to analyze dependency tree and size.
+
+Would you like me to help you reduce or refactor these dependencies to shrink install time and image size?
